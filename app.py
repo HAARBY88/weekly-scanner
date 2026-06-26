@@ -61,7 +61,6 @@ THEME_TAG = {
     "Copper/miners": '<span class="tag tag-copper">Copper</span>',
     "Gas/utilities": '<span class="tag tag-gas">Gas</span>',
     "Oil/majors":    '<span class="tag tag-oil">Oil</span>',
-    "Oil/airlines":  '<span class="tag tag-oil">Oil</span>',
 }
 
 ACTION_EMOJI = {"BUY": "▲", "SELL": "▼", "HOLD": "◆", "WAIT": "·"}
