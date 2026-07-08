@@ -138,8 +138,8 @@ st.markdown("## 📊 Weekly Scanner")
 st.caption("10 UK stocks · Trading 212 ISA · Long-only · No shorting · No CFDs")
 
 # ── Tabs ──────────────────────────────────────────────────────────────────────
-tab_signals, tab_journal, tab_history = st.tabs([
-    "📡  Signals", "📝  Trade journal", "📈  History"
+tab_signals, tab_journal, tab_backtest, tab_history = st.tabs([
+    "📡  Signals", "📝  Trade journal", "🔬  Backtest", "📈  History"
 ])
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -511,6 +511,177 @@ with tab_history:
             data=filtered.to_csv(index=False).encode(),
             file_name=f"signal_history_{date.today()}.csv",
             mime="text/csv",
+        )
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TAB 3 — BACKTEST
+# ═══════════════════════════════════════════════════════════════════════════════
+with tab_backtest:
+    st.markdown("### 10-year backtest")
+    st.markdown(
+        "Runs the scanner strategy on historical prices — "
+        "exactly what would have happened each week. "
+        "Uses real data from Yahoo Finance."
+    )
+
+    bc1, bc2, bc3 = st.columns(3)
+    with bc1:
+        bt_capital = st.number_input(
+            "Starting capital (£)", min_value=1000,
+            max_value=100000, value=5000, step=500,
+            key="bt_capital"
+        )
+    with bc2:
+        bt_since = st.selectbox(
+            "Period", ["2015", "2016", "2017", "2018", "2019", "2020"],
+            index=2, key="bt_since"
+        )
+    with bc3:
+        st.markdown("<br>", unsafe_allow_html=True)
+        bt_run = st.button(
+            "🔬  Run backtest", type="primary",
+            use_container_width=True, key="bt_run"
+        )
+
+    st.caption(
+        "⏱ Takes 2-4 minutes on real data. "
+        "Results saved to backtest_trades.csv and backtest_nav.csv."
+    )
+
+    if bt_run:
+        try:
+            import backtest as bt
+            with st.spinner(
+                f"Running backtest from {bt_since} to today "
+                f"on real Yahoo Finance data..."
+            ):
+                prices_bt = bt.fetch_prices(
+                    start=f"{bt_since}-01-01", synthetic=False
+                )
+                nav_df, trade_df = bt.run_backtest(
+                    prices_bt, capital=bt_capital
+                )
+
+            if len(trade_df) == 0:
+                st.warning("No trades generated. Try an earlier start date.")
+            else:
+                # Summary metrics
+                final_nav    = nav_df["nav"].iloc[-1]
+                total_ret    = (final_nav - bt_capital) / bt_capital * 100
+                years        = len(nav_df) / 52
+                cagr         = ((final_nav/bt_capital)**(1/years)-1)*100 if years>0 else 0
+                wins         = trade_df["win"].sum()
+                n_trades     = len(trade_df)
+                win_rate     = wins / n_trades * 100
+                total_pnl    = trade_df["pnl"].sum()
+                avg_win      = trade_df[trade_df["win"]]["pnl"].mean()
+                avg_loss     = trade_df[~trade_df["win"]]["pnl"].mean()
+                max_dd       = nav_df["drawdown"].max() * 100
+
+                m1,m2,m3,m4,m5 = st.columns(5)
+                for col, val, lbl, colour in [
+                    (m1, f"£{final_nav:,.0f}", "Final NAV",
+                     "#2e7d32" if final_nav>bt_capital else "#c62828"),
+                    (m2, f"{cagr:+.1f}%", "CAGR",
+                     "#2e7d32" if cagr>0 else "#c62828"),
+                    (m3, f"{win_rate:.0f}%", "Win rate", "#1565c0"),
+                    (m4, f"{n_trades}", "Total trades", "#555"),
+                    (m5, f"-{max_dd:.1f}%", "Max drawdown", "#c62828"),
+                ]:
+                    with col:
+                        st.markdown(
+                            f'<div class="metric-card">'
+                            f'<div class="metric-num" style="color:{colour}">{val}</div>'
+                            f'<div class="metric-lbl">{lbl}</div></div>',
+                            unsafe_allow_html=True
+                        )
+
+                st.markdown("<br>", unsafe_allow_html=True)
+
+                # NAV chart
+                st.markdown("#### Portfolio value over time")
+                st.line_chart(
+                    nav_df["nav"].rename("Portfolio (£)"),
+                    use_container_width=True
+                )
+
+                # By theme
+                st.markdown("#### Results by theme")
+                theme_summary = (
+                    trade_df.groupby("theme")
+                    .agg(
+                        Trades=("pnl","count"),
+                        Win_rate=("win","mean"),
+                        Total_PnL=("pnl","sum"),
+                        Avg_PnL=("pnl","mean"),
+                    )
+                    .sort_values("Total_PnL", ascending=False)
+                )
+                theme_summary["Win_rate"] = (
+                    theme_summary["Win_rate"].map("{:.0%}".format)
+                )
+                theme_summary["Total_PnL"] = (
+                    theme_summary["Total_PnL"].map("£{:,.0f}".format)
+                )
+                theme_summary["Avg_PnL"] = (
+                    theme_summary["Avg_PnL"].map("£{:,.0f}".format)
+                )
+                st.dataframe(
+                    theme_summary.rename(columns={
+                        "Win_rate":"Win rate",
+                        "Total_PnL":"Total P&L",
+                        "Avg_PnL":"Avg P&L/trade",
+                    }),
+                    use_container_width=True
+                )
+
+                # Full trade log
+                with st.expander("Full trade log"):
+                    display_cols = [
+                        "equity","theme","entry_date","exit_date",
+                        "days_held","entry_z","exit_z","invested",
+                        "pnl","pnl_pct","exit_reason","win"
+                    ]
+                    avail = [c for c in display_cols if c in trade_df.columns]
+                    st.dataframe(
+                        trade_df[avail].sort_values(
+                            "exit_date", ascending=False
+                        ),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+
+                # Download
+                col_dl1, col_dl2 = st.columns(2)
+                with col_dl1:
+                    st.download_button(
+                        "⬇  Download trade log (CSV)",
+                        data=trade_df.to_csv(index=False).encode(),
+                        file_name="backtest_trades.csv",
+                        mime="text/csv",
+                    )
+                with col_dl2:
+                    st.download_button(
+                        "⬇  Download NAV history (CSV)",
+                        data=nav_df.to_csv().encode(),
+                        file_name="backtest_nav.csv",
+                        mime="text/csv",
+                    )
+
+        except ImportError:
+            st.error(
+                "backtest.py not found. "
+                "Make sure it is in the same folder as app.py."
+            )
+        except Exception as e:
+            st.error(f"Backtest error: {e}")
+
+    else:
+        st.info(
+            "Press **Run backtest** to simulate the strategy on "
+            "10 years of real historical data.\n\n"
+            "This will show you: total P&L, CAGR, win rate, "
+            "max drawdown, and a breakdown by stock and theme."
         )
 
 # ── Footer ────────────────────────────────────────────────────────────────────
