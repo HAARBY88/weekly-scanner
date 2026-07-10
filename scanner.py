@@ -220,7 +220,7 @@ def compute_signal(pair_id, z, r2, reg, hl, min_r2, positions):
 # ── Trading 212 instructions ──────────────────────────────────────────────────
 def t212(action, equity, capital, z):
     name = EQUITY_NAMES.get(equity, equity)
-    pct  = min(0.04 * (1 + abs(z) * 0.15), 0.08)
+    pct  = min(0.06 * (1 + abs(z) * 0.15), 0.12)
     amt  = int(round(capital * pct, -1))
     if action == "BUY":
         return (

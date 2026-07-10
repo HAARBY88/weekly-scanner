@@ -16,7 +16,6 @@ PAIRS = [
     ("GOLD_HOC","GLD","HOC.L","Gold/miners",1,0.30),
     ("COP_GLEN","COPA","GLEN.L","Copper/miners",1,0.28),
     ("COP_ANTO","COPA","ANTO.L","Copper/miners",1,0.30),
-    ("COP_AAL","COPA","AAL.L","Copper/miners",1,0.28),
     ("COP_RIO","COPA","RIO.L","Copper/miners",1,0.25),
     ("OIL_BP","BNO","BP.L","Oil/majors",1,0.30),
     ("OIL_SHEL","BNO","SHEL.L","Oil/majors",1,0.30),
@@ -24,12 +23,11 @@ PAIRS = [
 ]
 EQUITY_NAMES = {
     "FRES.L":"Fresnillo","EDV.L":"Endeavour Mining","HOC.L":"Hochschild",
-    "GLEN.L":"Glencore","ANTO.L":"Antofagasta","AAL.L":"Anglo American",
-    "RIO.L":"Rio Tinto","BP.L":"BP","SHEL.L":"Shell","CNA.L":"Centrica",
+    "GLEN.L":"Glencore","ANTO.L":"Antofagasta","RIO.L":"Rio Tinto","BP.L":"BP","SHEL.L":"Shell","CNA.L":"Centrica",
 }
-Z_ENTRY=(-2.0); Z_EXIT=(0.5); Z_EXTREME=(-3.8)
+Z_ENTRY=(-1.7); Z_EXIT=(0.5); Z_EXTREME=(-3.8)
 MAX_HL=25; MAX_HOLD_DAYS=20; LOOKBACK=60; MIN_HISTORY=120
-MAX_POSITIONS=4; POSITION_SIZE=0.05; STAMP_DUTY=0.005; CHECK_FREQ=5
+MAX_POSITIONS=4; POSITION_SIZE=0.08; STAMP_DUTY=0.005; CHECK_FREQ=5
 
 def fetch_prices(start, synthetic=False):
     if synthetic:
