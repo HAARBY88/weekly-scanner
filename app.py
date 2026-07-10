@@ -155,11 +155,11 @@ with tab_signals:
     with col_btn:
         st.markdown("<br>", unsafe_allow_html=True)
         run_clicked = st.button(
-            "🔍  Run scanner now", type="primary", use_container_width=True
+            "🔍  Run scanner now", type="primary", width='stretch'
         )
     with col_reset:
         st.markdown("<br>", unsafe_allow_html=True)
-        if st.button("↺  Reset", use_container_width=True):
+        if st.button("↺  Reset", width='stretch'):
             if sc.POSITIONS_FILE.exists():
                 sc.POSITIONS_FILE.unlink()
             st.session_state.positions = {}
@@ -326,7 +326,7 @@ with tab_journal:
                               placeholder="e.g. Gold at all-time high, Fresnillo lagged")
 
         submitted = st.form_submit_button(
-            "💾  Save trade", type="primary", use_container_width=True
+            "💾  Save trade", type="primary", width='stretch'
         )
         if submitted:
             trade = {
@@ -500,7 +500,7 @@ with tab_history:
                 "date":"Date","equity":"Ticker","theme":"Theme",
                 "action":"Signal","z":"Z-score","r2":"R²","reason":"Reason"
             }),
-            use_container_width=True,
+            width='stretch',
             hide_index=True,
         )
         st.caption(f"{len(filtered)} records shown")
@@ -519,53 +519,59 @@ with tab_history:
 with tab_backtest:
     st.markdown("### 10-year backtest")
     st.markdown(
-        "Runs the scanner strategy on historical prices — "
-        "exactly what would have happened each week. "
-        "Uses real data from Yahoo Finance."
+        "Simulates what the scanner would have done every week "
+        "from your chosen start date to today, using real Yahoo Finance data."
     )
 
     bc1, bc2, bc3 = st.columns(3)
     with bc1:
         bt_capital = st.number_input(
             "Starting capital (£)", min_value=1000,
-            max_value=100000, value=5000, step=500,
-            key="bt_capital"
+            max_value=100000, value=5000, step=500, key="bt_capital"
         )
     with bc2:
         bt_since = st.selectbox(
-            "Period", ["2015", "2016", "2017", "2018", "2019", "2020"],
+            "Start year",
+            ["2015","2016","2017","2018","2019","2020"],
             index=2, key="bt_since"
         )
     with bc3:
         st.markdown("<br>", unsafe_allow_html=True)
         bt_run = st.button(
-            "🔬  Run backtest", type="primary",
+            "Run backtest", type="primary",
             use_container_width=True, key="bt_run"
         )
 
-    st.caption(
-        "⏱ Takes 2-4 minutes on real data. "
-        "Results saved to backtest_trades.csv and backtest_nav.csv."
+    st.info(
+        "**Tip:** The backtest runs fastest on your laptop. "
+        "Open PowerShell in your MODEL folder and run:\n"
+        "`python backtest.py --capital 5000 --since 2015-01-01 --report`\n\n"
+        "This opens a full HTML results page in your browser automatically."
     )
 
     if bt_run:
         try:
             import backtest as bt
-            with st.spinner(
-                f"Running backtest from {bt_since} to today "
-                f"on real Yahoo Finance data..."
-            ):
-                prices_bt = bt.fetch_prices(
-                    start=f"{bt_since}-01-01", synthetic=False
-                )
+            with st.spinner("Downloading prices and running simulation — please wait..."):
+                try:
+                    prices_bt = bt.fetch_prices(
+                        start=f"{bt_since}-01-01", synthetic=False
+                    )
+                except Exception as fetch_err:
+                    st.error(
+                        f"Price download failed: {fetch_err}\n\n"
+                        "Run locally instead: "
+                        "`python backtest.py --capital 5000 --since 2015-01-01 --report`"
+                    )
+                    st.stop()
+
                 nav_df, trade_df = bt.run_backtest(
                     prices_bt, capital=bt_capital
                 )
 
             if len(trade_df) == 0:
-                st.warning("No trades generated. Try an earlier start date.")
+                st.warning("No trades generated. Try an earlier start year.")
             else:
-                # Summary metrics
                 final_nav    = nav_df["nav"].iloc[-1]
                 total_ret    = (final_nav - bt_capital) / bt_capital * 100
                 years        = len(nav_df) / 52
@@ -573,9 +579,6 @@ with tab_backtest:
                 wins         = trade_df["win"].sum()
                 n_trades     = len(trade_df)
                 win_rate     = wins / n_trades * 100
-                total_pnl    = trade_df["pnl"].sum()
-                avg_win      = trade_df[trade_df["win"]]["pnl"].mean()
-                avg_loss     = trade_df[~trade_df["win"]]["pnl"].mean()
                 max_dd       = nav_df["drawdown"].max() * 100
 
                 m1,m2,m3,m4,m5 = st.columns(5)
@@ -597,17 +600,14 @@ with tab_backtest:
                         )
 
                 st.markdown("<br>", unsafe_allow_html=True)
-
-                # NAV chart
                 st.markdown("#### Portfolio value over time")
                 st.line_chart(
                     nav_df["nav"].rename("Portfolio (£)"),
                     use_container_width=True
                 )
 
-                # By theme
                 st.markdown("#### Results by theme")
-                theme_summary = (
+                theme_df = (
                     trade_df.groupby("theme")
                     .agg(
                         Trades=("pnl","count"),
@@ -617,17 +617,11 @@ with tab_backtest:
                     )
                     .sort_values("Total_PnL", ascending=False)
                 )
-                theme_summary["Win_rate"] = (
-                    theme_summary["Win_rate"].map("{:.0%}".format)
-                )
-                theme_summary["Total_PnL"] = (
-                    theme_summary["Total_PnL"].map("£{:,.0f}".format)
-                )
-                theme_summary["Avg_PnL"] = (
-                    theme_summary["Avg_PnL"].map("£{:,.0f}".format)
-                )
+                theme_df["Win_rate"] = theme_df["Win_rate"].map("{:.0%}".format)
+                theme_df["Total_PnL"] = theme_df["Total_PnL"].map("£{:,.0f}".format)
+                theme_df["Avg_PnL"]   = theme_df["Avg_PnL"].map("£{:,.0f}".format)
                 st.dataframe(
-                    theme_summary.rename(columns={
+                    theme_df.rename(columns={
                         "Win_rate":"Win rate",
                         "Total_PnL":"Total P&L",
                         "Avg_PnL":"Avg P&L/trade",
@@ -635,54 +629,80 @@ with tab_backtest:
                     use_container_width=True
                 )
 
-                # Full trade log
+                st.markdown("#### Results by stock")
+                stock_df = (
+                    trade_df.groupby("name")
+                    .agg(
+                        Trades=("pnl","count"),
+                        Win_rate=("win","mean"),
+                        Total_PnL=("pnl","sum"),
+                        Avg_PnL=("pnl","mean"),
+                    )
+                    .sort_values("Total_PnL", ascending=False)
+                )
+                stock_df["Win_rate"]  = stock_df["Win_rate"].map("{:.0%}".format)
+                stock_df["Total_PnL"] = stock_df["Total_PnL"].map("£{:,.0f}".format)
+                stock_df["Avg_PnL"]   = stock_df["Avg_PnL"].map("£{:,.0f}".format)
+                st.dataframe(
+                    stock_df.rename(columns={
+                        "Win_rate":"Win rate",
+                        "Total_PnL":"Total P&L",
+                        "Avg_PnL":"Avg P&L/trade",
+                    }),
+                    use_container_width=True
+                )
+
                 with st.expander("Full trade log"):
-                    display_cols = [
-                        "equity","theme","entry_date","exit_date",
-                        "days_held","entry_z","exit_z","invested",
-                        "pnl","pnl_pct","exit_reason","win"
-                    ]
-                    avail = [c for c in display_cols if c in trade_df.columns]
+                    disp = ["equity","theme","entry_date","exit_date",
+                            "days_held","entry_z","exit_z","pnl","pnl_pct","win"]
+                    avail = [c for c in disp if c in trade_df.columns]
                     st.dataframe(
-                        trade_df[avail].sort_values(
-                            "exit_date", ascending=False
-                        ),
-                        use_container_width=True,
-                        hide_index=True,
+                        trade_df[avail].sort_values("exit_date",ascending=False),
+                        use_container_width=True, hide_index=True,
                     )
 
-                # Download
                 col_dl1, col_dl2 = st.columns(2)
                 with col_dl1:
                     st.download_button(
-                        "⬇  Download trade log (CSV)",
+                        "Download trade log (CSV)",
                         data=trade_df.to_csv(index=False).encode(),
-                        file_name="backtest_trades.csv",
-                        mime="text/csv",
+                        file_name="backtest_trades.csv", mime="text/csv",
                     )
                 with col_dl2:
                     st.download_button(
-                        "⬇  Download NAV history (CSV)",
+                        "Download NAV history (CSV)",
                         data=nav_df.to_csv().encode(),
-                        file_name="backtest_nav.csv",
-                        mime="text/csv",
+                        file_name="backtest_nav.csv", mime="text/csv",
                     )
+
+                # Generate and offer HTML report download
+                html = bt.generate_html_report(
+                    nav_df, trade_df, bt_capital, f"{bt_since}-01-01"
+                )
+                st.download_button(
+                    "Download full HTML report",
+                    data=html.encode(),
+                    file_name="backtest_report.html",
+                    mime="text/html",
+                )
 
         except ImportError:
             st.error(
-                "backtest.py not found. "
-                "Make sure it is in the same folder as app.py."
+                "backtest.py not found in the same folder as app.py. "
+                "Make sure all four files are in your MODEL folder."
+            )
+        except MemoryError:
+            st.error(
+                "The backtest ran out of memory on the cloud server. "
+                "Run it locally instead:\n"
+                "`python backtest.py --capital 5000 --since 2015-01-01 --report`"
             )
         except Exception as e:
-            st.error(f"Backtest error: {e}")
-
-    else:
-        st.info(
-            "Press **Run backtest** to simulate the strategy on "
-            "10 years of real historical data.\n\n"
-            "This will show you: total P&L, CAGR, win rate, "
-            "max drawdown, and a breakdown by stock and theme."
-        )
+            st.error(
+                f"Backtest error: {e}\n\n"
+                "If this keeps happening, run locally:\n"
+                "`python backtest.py --capital 5000 --since 2015-01-01 --report`"
+            )
 
 # ── Footer ────────────────────────────────────────────────────────────────────
 st.divider()
